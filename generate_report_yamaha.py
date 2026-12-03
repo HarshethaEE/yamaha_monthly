@@ -144,11 +144,12 @@ def svg_y_grid(ymax, step, L, R, T, B, fs=14):
 
 
 def hourly_chart(hourly, start):
-    L, R, T, B = 56, 1060, 20, 306
+    L, R, T, B = 56, 1060, 34, 306
     vmax = max(h["totalConsumption"] for h in hourly)
     step, ymax = nice(vmax)
     slot = (R - L) / 24; bw = slot * 0.86
-    o = [svg_y_grid(ymax, step, L, R, T, B, 15)]
+    o = [svg_y_grid(ymax, step, L, R, T, B, 15),
+         f'<text x="{L-10}" y="14" font-size="13" font-weight="700" fill="#5c728a" text-anchor="end" font-family="Arial">kWh</text>']
     for h in hourly:
         i = hoff(h["timestamp"], start=start)
         v = h["totalConsumption"]; bh = v / ymax * (B - T); x = L + i * slot + (slot - bw) / 2
@@ -163,11 +164,11 @@ def compare_chart(today, prev, start):
     ymax_src = max([p["kwh"] for p in today + prev] or [1])
     step, ymax = nice(ymax_src)
     o = []
-    for a, b, bg, fg, nm, tm in [(0, 9, "#f9d9d3", "#d9502f", "SHIFT-A", "08:00 AM – 05:00 PM"),
-                                 (9, 16 + 2 / 3, "#fbe6bf", "#c07a12", "SHIFT-B", "05:00 PM – 12:40 AM"),
-                                 (16 + 2 / 3, 24, "#d7ecdd", "#2f8f6b", "SHIFT-C", "12:40 AM – 08:00 AM")]:
+    for a, b, bg, fg, nm, tm in [(0, 9, "#f8c3b8", "#d9502f", "SHIFT-A", "08:00 AM – 05:00 PM"),
+                                 (9, 16 + 2 / 3, "#fbd78f", "#c07a12", "SHIFT-B", "05:00 PM – 12:40 AM"),
+                                 (16 + 2 / 3, 24, "#b5e2c3", "#2f8f6b", "SHIFT-C", "12:40 AM – 08:00 AM")]:
         x0, x1 = L + a / 24 * W, L + b / 24 * W
-        o.append(f'<rect x="{x0:.1f}" y="{T}" width="{x1-x0:.1f}" height="{B-T}" fill="{bg}" opacity="0.55"/>'
+        o.append(f'<rect x="{x0:.1f}" y="{T}" width="{x1-x0:.1f}" height="{B-T}" fill="{bg}" opacity="0.7"/>'
                  f'<text x="{(x0+x1)/2:.1f}" y="36" font-size="14" font-weight="700" fill="{fg}" text-anchor="middle" font-family="Arial">{nm}</text>'
                  f'<text x="{(x0+x1)/2:.1f}" y="52" font-size="11.5" fill="{fg}" text-anchor="middle" font-family="Arial">{tm}</text>')
     o.append(svg_y_grid(ymax, step, L, R, T, B))
@@ -184,6 +185,10 @@ def compare_chart(today, prev, start):
     for x, y, v in tp:
         hot = v == mx
         o.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{6 if hot else 4.2}" fill="{"#d9502f" if hot else "#2f8f6b"}" stroke="white" stroke-width="1.4"/>')
+        if hot:   # value label above the highest point (below it if it would hit the shift titles)
+            ly = y - 13 if y - 13 > 70 else y + 24
+            o.append(f'<text x="{x:.1f}" y="{ly:.1f}" font-size="14" font-weight="700" fill="#d9502f" text-anchor="middle" font-family="Arial" '
+                     f'paint-order="stroke" stroke="white" stroke-width="3">{f1(v)} kWh</text>')
     return f'<svg viewBox="0 0 1080 340" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">{"".join(o)}</svg>'
 
 
@@ -270,6 +275,9 @@ def band_windows(hourly, start):
             if i == p + 1: p = i
             else: runs.append((s, p)); s = p = i
         runs.append((s, p))
+        if len(runs) > 1 and runs[0][0] == 0 and runs[-1][1] == 23:   # e.g. 06:00–08:00 + 08:00–10:00 -> 06:00–10:00
+            runs = [(runs[-1][0], runs[0][1] + 24)] + runs[1:-1]
+        runs.sort(key=lambda r: (start.hour + r[0]) % 24)              # list by clock time, from 00:00
         out[b] = ", ".join(f"{hh(a)}–{hh(z+1)}" for a, z in runs)
     return out
 
@@ -338,7 +346,13 @@ def build(d):
         rows += (f'<tr class="{"total" if tot else ""}"><td><i class="dot" style="background:{dot}"></i>{esc(n.replace("-", " "))}</td>'
                  f'<td>{"24 Hours" if tot else win_by.get(n, "—")}</td><td class="num">{f1(t["kwh"])}</td><td class="num">{t["share"]:.1f}%</td>'
                  f'<td class="num">{f0(t["cost"])}</td><td class="num">{t["costShare"]:.1f}%</td></tr>')
-    tariff_ins = "".join(irow(tariff_cls(i["title"]), i["rank"], i["title"], i["detail"]) for i in ins["tariff"])
+    tp = {t["name"]: t for t in d["tariffPeriods"]}
+    def tariff_text(i):   # word the Normal insight the same way as the Peak / Off-Peak ones
+        n = tp.get("Normal")
+        if n and i["title"].lower().startswith("normal"):
+            return f'Normal usage is {f1(n["kwh"])} kWh ({n["share"]:.1f}%)', f'and it contributes {n["costShare"]:.1f}% of the total cost.'
+        return i["title"], i["detail"]
+    tariff_ins = "".join(irow(tariff_cls(i["title"]), i["rank"], *tariff_text(i)) for i in ins["tariff"])
 
     shift_dots = {"A": "var(--peak)", "B": "#e8a23a", "C": "var(--offpeak)", "Total": "var(--navy)"}
     srows = ""
@@ -356,12 +370,12 @@ def build(d):
     up = pc["changePct"] >= 0
     page1 = f'''<div class="page">{header(MANUAL["company"], gen, win, MANUAL["generated_by"])}
   {cards}
-  <div class="section"><div class="section-head"><h2>24-HOUR ENERGY CONSUMPTION</h2><span class="desc">Hourly load profile across the reporting window, coloured by tariff period</span></div>
+  <div class="section"><div class="section-head"><h2>24-HOUR ENERGY CONSUMPTION (kWh)</h2><span class="desc">Hourly energy (kWh) across the reporting window, coloured by tariff period</span></div>
     {hourly_chart(hourly, start)}
     <div class="legend"><span><i class="dot" style="background:{BAND["Off-Peak"]}"></i>Off-Peak</span><span><i class="dot" style="background:{BAND["Normal"]}"></i>Normal</span><span><i class="dot" style="background:{BAND["Peak"]}"></i>Peak</span></div></div>
   <div class="section two-col" style="align-items:stretch;">
     <div class="box"><h3><span class="icon-badge">⏱</span>ENERGY BY TARIFF PERIOD</h3><table>
-      <tr><th>Tariff Period</th><th>Time</th><th class="num">Energy (kWh)</th><th class="num">Share</th><th class="num">Cost (₹)</th><th class="num">Share (₹)</th></tr>{rows}</table></div>
+      <tr><th>Tariff Period</th><th>Time</th><th class="num">Energy (kWh)</th><th class="num">Share</th><th class="num">Cost (₹)</th><th class="num">Share (%)</th></tr>{rows}</table></div>
     <div class="box" style="display:flex;flex-direction:column;"><h3><span class="icon-badge">💡</span>KEY TARIFF INSIGHTS</h3><p class="sub">Insights based on the actual data shown in the table</p>
       <div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;">{tariff_ins}</div></div></div>
   <div class="section"><div class="section-head"><h2>COMPARE TO PREVIOUS DAY</h2><span class="desc">24-hour consumption: today vs previous day, across shifts</span></div>
@@ -369,7 +383,7 @@ def build(d):
       <div><div class="label">Total Consumption</div><div class="value">{f1(pc["totalKwh"])} kWh <span class="{"change-up" if up else "change-down"}">{"▲" if up else "▼"} {pc["changePct"]:+.1f}%</span></div><div class="caption">{pc["changeKwh"]:+,.1f} kWh vs previous day</div></div>
       <div class="legend" style="margin:0;"><span><svg width="26" height="8" style="vertical-align:middle;margin-right:6px;"><line x1="0" y1="4" x2="26" y2="4" stroke="#2f8f6b" stroke-width="2.5"/></svg>Today</span><span><svg width="26" height="8" style="vertical-align:middle;margin-right:6px;"><line x1="0" y1="4" x2="26" y2="4" stroke="#0E5C54" stroke-width="2.5" stroke-dasharray="3,3"/></svg>Previous Day</span><span><i class="dot" style="background:#d9502f"></i>Highest Consumption</span></div></div></div>
     {compare_chart(pc["hourly"]["today"], pc["hourly"]["previous"], start)}
-    <table style="margin-top:14px;"><tr><th>Shift</th><th>Timing</th><th class="num">Today (kWh)</th><th class="num">Previous Day (kWh)</th><th class="num">Change</th><th class="num">Share Today</th><th class="num">Share Previous</th></tr>{srows}</table></div>
+    <table class="shift-tbl" style="margin-top:14px;"><tr><th>Shift</th><th>Timing</th><th class="num">Today (kWh)</th><th class="num">Previous Day (kWh)</th><th class="num">Change</th><th class="num">Share Today</th><th class="num">Share Previous</th></tr>{srows}</table></div>
   <div class="section"><div class="section-head"><h2>KEY INSIGHTS</h2><span class="desc">Insights based on today’s vs previous day’s performance</span></div>
     <div class="insight-grid3" style="grid-template-columns:1fr 1fr;">{tiles}</div></div>
   <div class="page-num">Page 1 of 2</div></div>'''
@@ -428,7 +442,8 @@ def build(d):
             ".cards-row{grid-template-columns:repeat(5,1fr);}.card .value{font-size:20px;}"
             ".insight-row.t-peak{background:rgba(220,38,38,0.08);} .insight-row.t-peak .insight-num{background:rgba(220,38,38,0.85);}"
             ".insight-row.t-norm{background:rgba(217,119,6,0.08);} .insight-row.t-norm .insight-num{background:rgba(217,119,6,0.85);}"
-            ".insight-row.t-off{background:rgba(22,163,74,0.08);} .insight-row.t-off .insight-num{background:rgba(22,163,74,0.85);}</style>")
+            ".insight-row.t-off{background:rgba(22,163,74,0.08);} .insight-row.t-off .insight-num{background:rgba(22,163,74,0.85);}"
+            ".shift-tbl th,.shift-tbl td{text-align:left!important;}</style>")
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Elements Energy – Daily Energy Report</title>{css}</head>'
             f'<body>{page1}{page2}</body></html>')
 
