@@ -186,6 +186,21 @@
   .pgfoot{display:flex;justify-content:space-between;margin-top:34px;padding-top:12px;border-top:1px solid var(--border);
           font-size:10.5px;color:var(--muted);letter-spacing:.04em;}
 
+  .gap{display:inline-block;margin-top:9px;background:rgba(242,177,52,.18);color:var(--gold);font-weight:800;font-size:12px;padding:3px 8px;border-radius:4px;}
+  .verify{display:inline-block;margin-top:6px;background:var(--pale-orange);color:var(--peak);font-weight:800;font-size:10.5px;padding:3px 8px;border-radius:4px;}
+  .opp{margin-top:14px;background:var(--pale-amber);border-left:3px solid var(--amber);padding:10px 14px;font-size:12px;color:#48597a;line-height:1.5;}
+  .opp b{display:block;color:var(--navy);font-size:12.5px;margin-bottom:3px;}
+  .lownote{margin-top:14px;background:#f6f8fa;border-left:3px solid var(--peak);padding:9px 12px;font-size:12px;color:#48597a;line-height:1.45;}
+  .lownote b{color:var(--navy);}
+  .mnote{margin-top:12px;background:#f6f8fa;padding:9px 12px;font-size:11px;color:#48597a;line-height:1.45;}
+  .mnote b{color:var(--navy);}
+  .ccsum{display:flex;gap:28px;flex-wrap:wrap;font-size:12px;color:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:9px 0;margin-bottom:12px;}
+  .ccsum b{color:var(--navy);}
+  .rank{grid-template-columns:20px 118px 1fr 64px 46px;}
+  .rank .i{color:var(--muted);font-size:11.5px;}
+  .legend .ring{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--peak);background:#fff;}
+  .legend b{color:var(--navy);}
+
   @media print{
     body{background:#fff;}
     .page{box-shadow:none;margin:0;border:none;page-break-after:always;}
@@ -238,6 +253,7 @@
           <span><i class="sq" style="background:var(--normal)"></i>Daily consumption</span>
           <span><i class="sq" style="background:var(--peak)"></i>Highest day</span>
           <span><i class="sq" style="background:var(--offpeak)"></i>Lowest day</span>
+          <span><i class="sq" style="background:#9cc0e3"></i>Low day (below 50% of average)</span>
           <span><i class="line"></i>Daily average</span>
         </div>
       </div>
@@ -255,6 +271,7 @@
       <div>
         <div class="sub-h">What the split tells us</div>
         <div id="tariff-insights"></div>
+        <div id="tariff-opp"></div>
       </div>
     </div>
   </div>
@@ -274,7 +291,9 @@
   <div class="section" style="margin-top:0;">
     <div class="sh"><div class="no"></div><div><h2>Peak Demand Profile</h2><p>Daily maximum demand (kVA) across the month</p></div></div>
     <div id="chart-demand"></div>
+    <div class="legend"><span><i class="ring"></i>Low-demand day (below 75% of average) – verify</span></div>
     <div class="stats" id="demand-stats"></div>
+    <div id="demand-note"></div>
   </div>
 
   <div class="section">
@@ -285,14 +304,11 @@
   <div class="section">
     <div class="sh"><div class="no"></div><div><h2>Shift-wise Consumption</h2><p>Daily energy by shift, stacked to show total daily load</p></div></div>
     <div id="chart-shifts"></div>
-    <div class="legend" style="margin-bottom:22px;">
-      <span><i class="sq" style="background:var(--peak)"></i>Shift A</span>
-      <span><i class="sq" style="background:var(--amber)"></i>Shift B</span>
-      <span><i class="sq" style="background:var(--offpeak)"></i>Shift C</span>
-    </div>
+    <div class="legend" id="shift-legend" style="margin-bottom:22px;"></div>
     <div class="cols4" id="shift-cols"></div>
   </div>
 
+  <div class="pgfoot"><span>ELEMENTS ENERGY</span><span>Page 2 of 3</span></div>
 </div>
 
 <!-- ============================== PAGE 3 ============================== -->
@@ -312,6 +328,7 @@
 
   <div class="section">
     <div class="sh"><div class="no"></div><div><h2>Cost Centre Performance</h2><p id="cc-desc"></p></div></div>
+    <div class="ccsum" id="cc-summary"></div>
     <div id="chart-cost"></div>
     <div class="legend" style="margin-bottom:22px;">
       <span><i class="sq" style="background:var(--navy)"></i><span data-f="monthLabel"></span></span>
@@ -330,6 +347,7 @@
     <div><div class="fb-title">Elements Energy</div><div class="fb-sub">AI-native energy intelligence for smarter, more efficient operations</div></div>
     <div class="fb-sub">support@elementsenergies.com &nbsp;·&nbsp; elements.energy</div>
   </div>
+  <div class="pgfoot"><span>ELEMENTS ENERGY</span><span>Page 3 of 3</span></div>
 </div>
 
 <script>
@@ -420,6 +438,7 @@ const sum=a=>a.reduce((x,y)=>x+y,0);
 const f0=n=>Math.round(n).toLocaleString('en-US');
 const f1=n=>n.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 const pc=(a,b)=>a/b*100;
+const LOW_DAY=0.5, LOW_DEMAND=0.75;   // flag days below 50% of the daily average / peaks below 75% of the average daily maximum
 const PEND='<span class="pending">Pending</span>';
 const T=(x,y,s,o={})=>`<text x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" font-size="${o.size||12}" fill="${o.fill||C.muted}" text-anchor="${o.anchor||'middle'}" font-family="Arial"${o.weight?` font-weight="${o.weight}"`:''}>${s}</text>`;
 const set=(id,h)=>document.getElementById(id).innerHTML=h;
@@ -444,6 +463,7 @@ const daily=scaleTo(D.dailyShape,D.total);
 const dailyAvg=D.total/D.days, prevAvg=D.prevTotal/D.days;
 const hiDay=daily.indexOf(Math.max(...daily))+1, loDay=daily.indexOf(Math.min(...daily))+1;
 const totalChange=pc(D.total-D.prevTotal,D.prevTotal);
+const lowDays=daily.map((v,i)=>({v,d:i+1})).filter(x=>x.v!==null&&x.v!==undefined&&x.v<LOW_DAY*dailyAvg).map(x=>x.d);
 const demMax=Math.max(...D.demand), demMin=Math.min(...D.demand), demAvg=sum(D.demand)/D.days;
 const demMaxDay=D.demand.indexOf(demMax)+1, demMinDay=D.demand.indexOf(demMin)+1;
 const tKwh=sum(D.tariff.map(t=>t.kwh)), tCost=sum(D.tariff.map(t=>t.cost));
@@ -479,20 +499,24 @@ set('kpis',`
   <div class="kpi"><div class="lab">Maximum demand</div>
     <div class="val">${f0(demMax)}<small>kVA</small></div>
     <div class="cap">on ${demMaxDay} ${D.month}, avg daily max ${f0(demAvg)} kVA</div></div>
-  <div class="kpi dark"><div class="lab">Solar share</div>
-    <div class="val">${solar.share!=null?f1(solar.share)+'%':'Pending'}</div>
-    <div class="cap">Target ${D.renewableTarget}%. Best day ${D.bestRenewableDay.date}: ${f0(D.bestRenewableDay.kwh)} kWh (${D.bestRenewableDay.pct}%)</div></div>`);
+  <div class="kpi dark"><div class="lab">Solar share vs target</div>
+    <div class="val">${solar.share!=null?f1(solar.share)+'<small>%</small>':'Pending'}</div>
+    <div class="cap">Best day ${D.bestRenewableDay.date}: ${f0(D.bestRenewableDay.kwh)} kWh (${D.bestRenewableDay.pct}%)</div></div>`);
 
 /* trend chart */
 (function(){
   const W=880,H=320,x0=50,x1=870,yTop=26,yBot=280,n=D.days,slot=(x1-x0)/n,bw=slot*0.6;
   const ax=yAxis(x0,x1,yTop,yBot,Math.max(...daily)*1.1,5,kfmt), Y=v=>yBot-v/ax.top*(yBot-yTop);
-  let s=ax.svg;
+  let s=ax.svg+T(x0-10,12,'kWh',{anchor:'end',size:12,weight:700});
   daily.forEach((v,i)=>{
-    const d=i+1,x=x0+i*slot+(slot-bw)/2,col=d===hiDay?C.peak:d===loDay?C.off:C.normal;
-    s+=`<rect x="${x.toFixed(1)}" y="${Y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(yBot-Y(v)).toFixed(1)}" fill="${col}" rx="1.5" ${d===hiDay||d===loDay?'':'opacity="0.85"'}/>`;
-    if(d===1||d%5===0||d===n) s+=T(x+bw/2,yBot+18,d,{size:11.5});
+    const d=i+1,x=x0+i*slot+(slot-bw)/2;
+    if(v===null||v===undefined){s+=T(x+bw/2,yBot+18,d,{size:11});return;}
+    const low=v<LOW_DAY*dailyAvg&&d!==hiDay&&d!==loDay;
+    const col=d===hiDay?C.peak:d===loDay?C.off:low?'#9cc0e3':C.normal;
+    s+=`<rect x="${x.toFixed(1)}" y="${Y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(yBot-Y(v)).toFixed(1)}" fill="${col}" rx="1.5" ${d===hiDay||d===loDay||low?'':'opacity="0.85"'}/>`;
+    s+=T(x+bw/2,yBot+18,d,{size:11,weight:(low||d===loDay)?700:null,fill:(low||d===loDay)?C.navy:C.muted});
     if(d===hiDay||d===loDay) s+=T(x+bw/2,Y(v)-8,f0(v),{size:12,weight:700,fill:col});
+    else s+=T(x+bw/2,Y(v)-6,f1(v/1000),{size:9.5,weight:low?700:null,fill:low?C.navy:C.muted});
   });
   const ya=Y(dailyAvg);
   s+=`<line x1="${x0}" y1="${ya.toFixed(1)}" x2="${x1}" y2="${ya.toFixed(1)}" stroke="${C.navy}" stroke-width="1.6" stroke-dasharray="5,4"/>`;
@@ -508,7 +532,8 @@ set('trend-notes',`
     <div class="txt">${hiDay} ${D.month}, ${f0(pc(daily[hiDay-1]-dailyAvg,dailyAvg))}% above the daily average.</div></div>
   <div class="note green"><div class="lab">Lowest day</div>
     <div class="big">${f0(daily[loDay-1])}<small>kWh</small></div>
-    <div class="txt">${loDay} ${D.month}, ${f0(pc(dailyAvg-daily[loDay-1],dailyAvg))}% below the daily average.</div></div>
+    <div class="txt">${loDay} ${D.month}, ${f0(pc(dailyAvg-daily[loDay-1],dailyAvg))}% below the daily average.</div>
+    ${lowDays.length?`<div class="txt">${lowDays.length} day${lowDays.length>1?'s':''} below 50% of average: ${lowDays.join(', ')} ${D.month}.</div><div class="verify">Verify: planned shutdown or data gap</div>`:''}</div>
   <div class="note blue"><div class="lab">Against ${D.prevMonthLong}</div>
     <div class="big">${totalChange>0?'+':''}${f1(totalChange)}%</div>
     <div class="txt">${f0(Math.abs(D.total-D.prevTotal))} kWh ${totalChange<=0?'saved':'added'} month on month.</div></div>`);
@@ -535,13 +560,12 @@ set('trend-notes',`
   set('chart-tariff',`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`);
 })();
 set('tariff-table',`<table>
-  <tr><th>Period</th><th>Hours</th><th class="num">Energy (kWh)</th><th class="num">Cost (₹)</th><th class="num">₹ per kWh vs avg</th></tr>
+  <tr><th>Period</th><th>Hours</th><th class="num">Energy (kWh)</th><th class="num">Cost (₹)</th><th class="num">₹/kWh</th><th class="num">vs avg</th></tr>
   ${D.tariff.map(t=>`<tr><td><i class="dot" style="background:${t.color};margin-right:7px;"></i>${t.name}</td><td>${t.time}</td>
-    <td class="num">${f0(t.kwh)}</td><td class="num">${f0(t.cost)}</td>
+    <td class="num">${f0(t.kwh)}</td><td class="num">${f0(t.cost)}</td><td class="num"><b>${rateOf(t).toFixed(2)}</b></td>
     <td class="num">${f0(rateOf(t)/(tCost/tKwh)*100)}%</td></tr>`).join('')}
-  <tr class="total"><td>Total</td><td>${D.days} days</td><td class="num">${f0(tKwh)}</td><td class="num">${f0(tCost)}</td><td class="num">100%</td></tr>
-</table>`);
-set('tariff-insights',`
+  <tr class="total"><td>Total</td><td>${D.days} days</td><td class="num">${f0(tKwh)}</td><td class="num">${f0(tCost)}</td><td class="num">${(tCost/tKwh).toFixed(2)}</td><td class="num">100%</td></tr>
+</table>`);set('tariff-insights',`
   <div class="ins r"><div class="n">01</div><div><b>Peak costs more than it uses</b><span>${f0(peakT.kwh)} kWh is ${f0(pc(peakT.kwh,tKwh))}% of energy but ${f0(pc(peakT.cost,tCost))}% of cost. Each peak kWh costs ${f0(rateOf(peakT)/rateOf(offT)*100-100)}% more than an off-peak kWh.</span></div></div>
   <div class="ins b"><div class="n">02</div><div><b>Normal hours carry the base load</b><span>${f0(normT.kwh)} kWh, ${f0(pc(normT.kwh,tKwh))}% of energy and ${f0(pc(normT.cost,tCost))}% of cost.</span></div></div>
   <div class="ins g"><div class="n">03</div><div><b>Off-Peak is the cheapest window</b><span>${f0(pc(offT.kwh,tKwh))}% of energy for ${f0(pc(offT.cost,tCost))}% of cost. Every kWh moved here from Peak reduces the bill.</span></div></div>`);
@@ -552,6 +576,7 @@ set('sources',D.sources.map(s=>`
     <div class="big">${s.name}</div>
     <div class="row"><span>${D.monthLong}</span>${s.cur!=null?`<b>${f0(s.cur)} kWh</b>`:PEND}</div>
     <div class="row"><span>${D.prevMonthLong}</span>${s.prev!=null?`<b>${f0(s.prev)} kWh</b>`:PEND}</div>
+    <div class="row"><span>Change vs ${D.prevMonthLong}</span>${s.cur!=null&&s.prev?`<b>${s.cur>=s.prev?'▲ +':'▼ −'}${f1(Math.abs(pc(s.cur-s.prev,s.prev)))}% (${s.cur>=s.prev?'+':'−'}${f0(Math.abs(s.cur-s.prev))} kWh)</b>`:PEND}</div>
     <div class="row"><span>Share of supply</span>${s.share!=null?`<b>${f1(s.share)}%</b>`:PEND}</div>
   </div>`).join(''));
 
@@ -571,10 +596,11 @@ set('sources',D.sources.map(s=>`
   s+=T(x0+6,ya-8,`Avg ${f0(demAvg)} kVA`,{anchor:'start',size:12,weight:700,fill:C.navy});
   s+=`<polyline points="${pts}" fill="none" stroke="${C.off}" stroke-width="2.6" stroke-linejoin="round"/>`;
   D.demand.forEach((v,i)=>{
-    const d=i+1,hi=d===demMaxDay,lo=d===demMinDay;
+    const d=i+1,hi=d===demMaxDay,lo=d===demMinDay,low=v>0&&v<LOW_DEMAND*demAvg;
     if(hi||lo) s+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="6" fill="${hi?C.peak:C.normal}" stroke="white" stroke-width="2"/>`;
-    else s+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3" fill="${C.off}"/>`;
-    s+=T(X(i),yBot+18,d,{size:11});
+    else if(low) s+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="5" fill="#fff" stroke="${C.peak}" stroke-width="2"/>`;
+    else if(v>0) s+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3" fill="${C.off}"/>`;
+    s+=T(X(i),yBot+18,d,{size:11,weight:(low||hi||lo)?700:null,fill:(low||hi||lo)?C.navy:C.muted});
   });
   s+=`<line x1="${X(demMaxDay-1)}" y1="${yTop-8}" x2="${X(demMaxDay-1)}" y2="${Y(demMax)-8}" stroke="${C.peak}" stroke-width="1.2" stroke-dasharray="3,3"/>`;
   s+=T(X(demMaxDay-1),yTop-12,`${f0(demMax)} kVA · ${demMaxDay} ${D.month}`,{size:13,weight:700,fill:C.peak});
@@ -586,7 +612,11 @@ set('demand-stats',`
   <div class="stat"><div class="lab">Maximum demand</div><div class="val" style="color:var(--peak)">${f0(demMax)}<small>kVA</small></div><div class="cap">${demMaxDay} ${D.month} ${D.year}</div></div>
   <div class="stat"><div class="lab">Average daily maximum</div><div class="val">${f0(demAvg)}<small>kVA</small></div><div class="cap">across ${D.days} days</div></div>
   <div class="stat"><div class="lab">Minimum demand</div><div class="val">${f0(demMin)}<small>kVA</small></div><div class="cap">${demMinDay} ${D.month} ${D.year}</div></div>
-  <div class="stat"><div class="lab">Peak to average</div><div class="val">${f0(pc(demMax-demAvg,demAvg))}<small>% above</small></div><div class="cap">${f0(demMax-demAvg)} kVA of headroom to recover</div></div>`);
+  <div class="stat"><div class="lab">Peak to average</div><div class="val">${f0(pc(demMax-demAvg,demAvg))}<small>% above</small></div><div class="cap">about ${f0(demMax-demAvg)} kVA above the monthly average demand</div></div>`);
+(function(){
+  const low=D.demand.map((v,i)=>({v,d:i+1})).filter(x=>x.v>0&&x.v<LOW_DEMAND*demAvg).map(x=>`${x.d} ${D.month}`);
+  if(low.length) set('demand-note',`<div class="lownote"><b>Low-demand day${low.length>1?'s':''}:</b> ${low.join(', ')} – below 75% of the average daily maximum. Confirm whether ${low.length>1?'these were planned shutdowns, data gaps':'this was a planned shutdown, a data gap'} or abnormal operation.</div>`);
+})();
 set('demand-insights',`
   <div class="topped red"><div class="lab">01 · One day sets the bill</div><div class="head">${f0(demMax)} kVA on ${demMaxDay} ${D.month}</div>
     <p>The month’s recorded maximum demand comes from a single day, ${f0(pc(demMax-demAvg,demAvg))}% above the typical daily peak. Shaving this spike has a direct effect on demand charges.</p></div>
@@ -607,7 +637,7 @@ set('demand-insights',`
     const x=x0+i*slot+(slot-bw)/2; let acc=0;
     [2,1,0].forEach(k=>{
       const v=series[k][i], y=Y(acc+v), h=Y(acc)-Y(acc+v);
-      s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(h-1).toFixed(1)}" fill="${D.shifts[k].color}"/>`;
+      s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(2)}" fill="${D.shifts[k].color}" shape-rendering="crispEdges"/>`;
       acc+=v;
     });
     s+=T(x+bw/2,yBot+18,i+1,{size:11});
@@ -625,9 +655,9 @@ set('shift-cols',D.shifts.map(s=>`
   <div class="topped darkcell">
     <div class="lab">All shifts · 24 hours</div>
     <div class="big">${f0(shiftTotal)}<small style="color:#c9d8e8">kWh</small></div>
-    <div class="kv"><span>Shift A to Shift C ratio</span><b>${f1(D.shifts[0].kwh/D.shifts[2].kwh)} : 1</b></div>
     <div class="kv"><span>Daily average</span><b>${f0(shiftTotal/D.days)} kWh</b></div>
   </div>`);
+set('shift-legend',D.shifts.map(s=>`<span><i class="sq" style="background:${s.color}"></i>${s.name} · <b>${f1(pc(s.kwh,shiftTotal))}%</b> · ${f0(s.kwh/D.days)} kWh/day</span>`).join(''));
 
 /* =====================================================================
    PAGE 3
@@ -635,11 +665,13 @@ set('shift-cols',D.shifts.map(s=>`
 (function(){
   const max=cats[0].kwh;
   const col=i=>i<2?C.navy:i<4?C.normal:'#8fb1d6';
+  const diff=catTotal-D.total;
   set('category-bars',cats.map((c,i)=>`
-    <div class="rank"><div class="nm">${c.name}</div>
+    <div class="rank"><div class="i">${i+1}</div><div class="nm">${c.name}</div>
       <div class="track"><div class="bar" style="width:${(c.kwh/max*100).toFixed(1)}%;background:${col(i)}"></div></div>
       <div class="v">${f0(c.kwh)}</div><div class="p">${f1(pc(c.kwh,catTotal))}%</div></div>`).join('')+
-    `<div class="rank total"><div class="nm">Total</div><div></div><div class="v">${f0(catTotal)}</div><div class="p">kWh</div></div>`);
+    `<div class="rank total"><div class="i"></div><div class="nm">Total</div><div></div><div class="v">${f0(catTotal)}</div><div class="p">kWh</div></div>`+
+    `<div class="mnote"><b>Measurement boundary:</b> equipment-category meters; shares use the category total (${f0(catTotal)} kWh). The site total on page 1 is ${f0(D.total)} kWh (${diff>=0?'+':'−'}${f0(Math.abs(diff))} kWh, ${diff>=0?'+':'−'}${f1(Math.abs(pc(diff,D.total)))}%).</div>`);
   const top2=cats[0].kwh+cats[1].kwh, top4=sum(cats.slice(0,4).map(c=>c.kwh)), last=cats[cats.length-1];
   set('category-insights',`
     <div class="ins"><div class="n">01</div><div><b>${cats[0].name} leads at ${f1(pc(cats[0].kwh,catTotal))}%</b><span>${f0(cats[0].kwh)} kWh, the single largest category on site.</span></div></div>
@@ -661,7 +693,6 @@ set('cc-desc',`${D.monthLong} vs ${D.prevMonthLong} consumption across ${cc.leng
   s+=T(W-6,yTop-0+0,'',{});
   cc.forEach((c,i)=>{
     const y=yTop+i*rowH+3, up=c.p>0;
-    if(up) s+=`<rect x="0" y="${y-4}" width="${W}" height="${rowH}" fill="#fdece5" opacity="0.6"/>`;
     s+=T(x0-12,y+11,c.name.replace('&','&amp;'),{anchor:'end',size:12.5,fill:C.navy,weight:up?700:null});
     s+=`<rect x="${x0}" y="${y+9}" width="${(X(c.prev)-x0).toFixed(1)}" height="4" fill="${C.grey}"/>`;
     s+=`<rect x="${x0}" y="${y}" width="${(X(c.cur)-x0).toFixed(1)}" height="8" fill="${up?C.peak:C.navy}"/>`;
@@ -676,6 +707,16 @@ set('cc-desc',`${D.monthLong} vs ${D.prevMonthLong} consumption across ${cc.leng
   const fallers=cc.filter(c=>c.p<0).length;
   const absDrop=[...cc].sort((a,b)=>(a.cur-a.prev)-(b.cur-b.prev))[0];
   const bigDrop=[...cc].sort((a,b)=>a.p-b.p)[0];
+  // insights 03 / 04 when the API supplies fewer than four
+  const ccExtra=[{title:`${fallers} of ${cc.length} cost centres used less`,
+      detail:fallers?`${absDrop.name} saved the most: ${f1(absDrop.prev-absDrop.cur)} kWh.`:'Every cost centre used more than last month.'},
+    {tag:bigDrop.p<0?'':'04 · Smallest increase',title:bigDrop.p<0?`Largest relative drop: ${f1(bigDrop.p)}%`:`Smallest increase: +${f1(bigDrop.p)}%`,
+      detail:`${bigDrop.name}, from ${f1(bigDrop.prev)} to ${f1(bigDrop.cur)} kWh.`}];
+  const up=[...cc].sort((a,b)=>(b.cur-b.prev)-(a.cur-a.prev))[0], dn=[...cc].sort((a,b)=>(a.cur-a.prev)-(b.cur-b.prev))[0],
+        mv=[...cc].sort((a,b)=>Math.abs(b.p)-Math.abs(a.p))[0];
+  set('cc-summary',[up&&up.cur>up.prev?`<span>Largest absolute increase: <b>${up.name}</b> +${f0(up.cur-up.prev)} kWh</span>`:'',
+    dn&&dn.cur<dn.prev?`<span>Largest absolute reduction: <b>${dn.name}</b> −${f0(dn.prev-dn.cur)} kWh</span>`:'',
+    mv?`<span>Largest % movement: <b>${mv.name}</b> ${mv.p>=0?'+':''}${f1(mv.p)}%</span>`:''].join(''));
   set('cost-insights',`
     <div class="topped red"><div class="lab">Against the trend</div><div class="big">+${f1(r.p)}%</div>
       <p><b style="color:var(--navy)">${r.name}</b> added ${f0(r.cur-r.prev)} kWh while the site fell ${f1(Math.abs(totalChange))}%.</p></div>
